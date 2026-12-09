@@ -1,0 +1,216 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+using LycheeHarvest;
+
+public static class BuildFarmBlockout
+{
+    private const string ScenePath = "Assets/Game/Scenes/Farm_Blockout.unity";
+    private const string GeometryPath = "Assets/Game/Art/Blockout/LycheeFarm_Blockout_v04_Geometry.fbx";
+    private const string CollisionPath = "Assets/Game/Art/Blockout/LycheeFarm_Blockout_v04_Collision.fbx";
+    private const string MaterialFolder = "Assets/Game/Materials";
+
+    public static string Build()
+    {
+        AssetDatabase.Refresh();
+        var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        scene.name = "Farm_Blockout";
+
+        var geometryPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(GeometryPath);
+        var collisionPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(CollisionPath);
+        if (geometryPrefab == null || collisionPrefab == null)
+            throw new InvalidOperationException("Blockout FBX assets have not finished importing.");
+
+        var materials = CreateMaterials();
+        var geometry = PrefabUtility.InstantiatePrefab(geometryPrefab) as GameObject;
+        geometry.name = "ENV_Blockout_Geometry";
+        geometry.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+        PrefabUtility.UnpackPrefabInstance(geometry, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+        ApplyMaterials(geometry, materials);
+        MarkStatic(geometry);
+
+        var collision = PrefabUtility.InstantiatePrefab(collisionPrefab) as GameObject;
+        collision.name = "COL_Blockout";
+        collision.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+        PrefabUtility.UnpackPrefabInstance(collision, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+        ConfigureCollision(collision);
+
+        CreateLightingAndVolume();
+        CreatePlayer();
+        CreateCrosshair();
+
+        RenderSettings.ambientMode = AmbientMode.Trilight;
+        RenderSettings.ambientSkyColor = Palette.MorningSky;
+        RenderSettings.ambientEquatorColor = new Color(0.48f, 0.55f, 0.48f);
+        RenderSettings.ambientGroundColor = new Color(0.24f, 0.19f, 0.14f);
+        RenderSettings.fog = true;
+        RenderSettings.fogMode = FogMode.Linear;
+        RenderSettings.fogColor = new Color(0.61f, 0.70f, 0.69f);
+        RenderSettings.fogStartDistance = 32f;
+        RenderSettings.fogEndDistance = 75f;
+        RenderSettings.skybox = CreateSkybox();
+
+        QualitySettings.SetQualityLevel(0, true);
+        QualitySettings.shadowDistance = 55f;
+        Application.targetFrameRate = 60;
+
+        EditorSceneManager.SaveScene(scene, ScenePath);
+        EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
+        AssetDatabase.SaveAssets();
+        AssetDatabase.Refresh();
+        return $"Built {ScenePath}; renderers={geometry.GetComponentsInChildren<Renderer>(true).Length}; colliders={collision.GetComponentsInChildren<Collider>(true).Length}";
+    }
+
+    private static Dictionary<string, Material> CreateMaterials()
+    {
+        var shader = Shader.Find("Universal Render Pipeline/Lit");
+        if (shader == null) throw new InvalidOperationException("URP Lit shader not found.");
+        var map = new Dictionary<string, Color>
+        {
+            ["Grass"] = Palette.WetGrass, ["Leaf"] = Palette.DeepLeaf, ["Fruit"] = Palette.Lychee,
+            ["Soil"] = Palette.WarmSoil, ["Roof"] = Palette.Terracotta, ["Wood"] = Palette.Bamboo,
+            ["Metal"] = Palette.MossMetal, ["Cream"] = Palette.AgedCream, ["Concrete"] = new Color(0.55f,0.57f,0.52f),
+            ["Water"] = new Color(0.27f,0.58f,0.66f)
+        };
+        var result = new Dictionary<string, Material>();
+        foreach (var pair in map)
+        {
+            string path = $"{MaterialFolder}/M_Blockout_{pair.Key}.mat";
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material == null)
+            {
+                material = new Material(shader) { name = $"M_Blockout_{pair.Key}" };
+                AssetDatabase.CreateAsset(material, path);
+            }
+            material.shader = shader;
+            material.SetColor("_BaseColor", pair.Value);
+            material.SetFloat("_Smoothness", pair.Key == "Water" ? 0.6f : 0.18f);
+            material.SetFloat("_Metallic", pair.Key == "Metal" ? 0.25f : 0f);
+            result[pair.Key] = material;
+        }
+        return result;
+    }
+
+    private static void ApplyMaterials(GameObject root, Dictionary<string, Material> m)
+    {
+        foreach (var renderer in root.GetComponentsInChildren<Renderer>(true))
+        {
+            string n = renderer.gameObject.name.ToLowerInvariant();
+            Material material = m["Cream"];
+            if (n.Contains("ground") || n.Contains("grass")) material = m["Grass"];
+            else if (n.Contains("canopy")) material = m["Leaf"];
+            else if (n.Contains("fruit")) material = m["Fruit"];
+            else if (n.Contains("path") || n.Contains("soil") || n.Contains("road")) material = m["Soil"];
+            else if (n.Contains("roof")) material = m["Roof"];
+            else if (n.Contains("trunk") || n.Contains("table") || n.Contains("post") || n.Contains("beam") || n.Contains("door")) material = m["Wood"];
+            else if (n.Contains("tank") || n.Contains("scale") || n.Contains("vehicle")) material = m["Metal"];
+            else if (n.Contains("floor") || n.Contains("platform") || n.Contains("porch")) material = m["Concrete"];
+            renderer.sharedMaterial = material;
+        }
+    }
+
+    private static void ConfigureCollision(GameObject root)
+    {
+        foreach (var renderer in root.GetComponentsInChildren<MeshRenderer>(true)) renderer.enabled = false;
+        foreach (var filter in root.GetComponentsInChildren<MeshFilter>(true))
+        {
+            var box = filter.gameObject.GetComponent<BoxCollider>();
+            if (box == null) box = filter.gameObject.AddComponent<BoxCollider>();
+            box.center = filter.sharedMesh.bounds.center;
+            box.size = filter.sharedMesh.bounds.size;
+            filter.gameObject.isStatic = true;
+        }
+    }
+
+    private static void CreateLightingAndVolume()
+    {
+        var sunObject = new GameObject("LGT_MorningSun");
+        var sun = sunObject.AddComponent<Light>();
+        sun.type = LightType.Directional;
+        sun.color = Palette.Sunlight;
+        sun.intensity = 1.15f;
+        sun.shadows = LightShadows.Soft;
+        sunObject.transform.rotation = Quaternion.Euler(42f, -38f, 0f);
+        RenderSettings.sun = sun;
+
+        var volumeObject = new GameObject("PP_GlobalVolume");
+        var volume = volumeObject.AddComponent<Volume>();
+        volume.isGlobal = true;
+        volume.priority = 10f;
+        const string profilePath = "Assets/Game/Settings/Farm_Blockout_Volume.asset";
+        if (AssetDatabase.LoadAssetAtPath<VolumeProfile>(profilePath) != null) AssetDatabase.DeleteAsset(profilePath);
+        var profile = ScriptableObject.CreateInstance<VolumeProfile>();
+        AssetDatabase.CreateAsset(profile, profilePath);
+        volume.sharedProfile = profile;
+        var tone = profile.Add<Tonemapping>(true); tone.mode.Override(TonemappingMode.ACES);
+        var bloom = profile.Add<Bloom>(true); bloom.intensity.Override(0.3f); bloom.threshold.Override(1.1f);
+        var vignette = profile.Add<Vignette>(true); vignette.intensity.Override(0.21f);
+        var color = profile.Add<ColorAdjustments>(true); color.saturation.Override(8f); color.contrast.Override(5f);
+    }
+
+    private static void CreatePlayer()
+    {
+        var player = new GameObject("Player_FirstPerson");
+        player.transform.position = new Vector3(0f, 0.05f, 20f);
+        player.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+        var character = player.AddComponent<CharacterController>();
+        character.height = 1.8f; character.radius = 0.32f; character.center = new Vector3(0f, 0.9f, 0f); character.stepOffset = 0.35f;
+
+        var cameraObject = new GameObject("Main Camera");
+        cameraObject.tag = "MainCamera";
+        cameraObject.transform.SetParent(player.transform, false);
+        cameraObject.transform.localPosition = new Vector3(0f, 1.62f, 0f);
+        var camera = cameraObject.AddComponent<Camera>();
+        camera.fieldOfView = 65f; camera.nearClipPlane = 0.08f; camera.farClipPlane = 120f; camera.allowHDR = true;
+        var cameraData = camera.GetUniversalAdditionalCameraData();
+        cameraData.renderPostProcessing = true;
+        cameraData.renderShadows = true;
+        player.AddComponent<FirstPersonController>();
+    }
+
+    private static void CreateCrosshair()
+    {
+        var canvasObject = new GameObject("UI_HUD");
+        var canvas = canvasObject.AddComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvasObject.AddComponent<CanvasScaler>().uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        canvasObject.AddComponent<GraphicRaycaster>();
+        var cross = new GameObject("Crosshair");
+        cross.transform.SetParent(canvasObject.transform, false);
+        var rect = cross.AddComponent<RectTransform>();
+        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.sizeDelta = new Vector2(6f, 6f);
+        var image = cross.AddComponent<Image>();
+        image.color = new Color(Palette.AgedCream.r, Palette.AgedCream.g, Palette.AgedCream.b, 0.9f);
+    }
+
+    private static Material CreateSkybox()
+    {
+        const string path = "Assets/Game/Materials/M_MorningSky.mat";
+        var sky = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (sky == null)
+        {
+            var shader = Shader.Find("Skybox/Procedural");
+            if (shader == null) return null;
+            sky = new Material(shader) { name = "M_MorningSky" };
+            AssetDatabase.CreateAsset(sky, path);
+        }
+        sky.SetColor("_SkyTint", Palette.MorningSky);
+        sky.SetColor("_GroundColor", new Color(0.31f,0.28f,0.21f));
+        sky.SetFloat("_AtmosphereThickness", 0.85f);
+        sky.SetFloat("_Exposure", 0.85f);
+        return sky;
+    }
+
+    private static void MarkStatic(GameObject root)
+    {
+        foreach (var t in root.GetComponentsInChildren<Transform>(true)) t.gameObject.isStatic = true;
+    }
+}

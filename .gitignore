@@ -30,6 +30,8 @@ ExportedObj/
 *.mdb
 *.opendb
 *.VC.db
+*.slnx
+*.blend1
 
 # Unity crash reports and profiling
 sysinfo.txt
