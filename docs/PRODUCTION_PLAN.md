@@ -113,4 +113,5 @@ Cổng xác nhận: ký build, upload Google Play và phát hành.
 2. [x] Kiểm tra môi trường Unity/giấy phép và tạo nền tảng Giai đoạn 2.
 3. [x] Import blockout, tạo scene và bộ điều khiển góc nhìn thứ nhất.
 4. [x] Bắt đầu Giai đoạn 3 bằng tương tác và một cây vải thử nghiệm.
-5. [ ] Mở rộng vertical slice: nhiều điểm thu hoạch, cầm/đặt cành và save cục bộ.
+5. [x] Mở rộng vertical slice: 6 điểm thu hoạch, cầm/đặt/nhặt cành và lưu tiền cục bộ.
+6. [ ] Tạo asset cây vải modular đầu tiên trong Blender và thay placeholder trong Unity.

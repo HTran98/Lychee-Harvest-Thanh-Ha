@@ -12,7 +12,17 @@ namespace LycheeHarvest
         public event Action Changed;
         public event Action<int> BoxSold;
 
+        private void Awake()
+        {
+            Money = LocalSaveSystem.LoadMoney();
+        }
+
         public void AddBranch() { Branches++; Changed?.Invoke(); }
+        public bool DropBranch()
+        {
+            if (Branches <= 0) return false;
+            Branches--; Changed?.Invoke(); return true;
+        }
         public bool StripLeaves()
         {
             if (Branches <= 0) return false;
@@ -26,7 +36,7 @@ namespace LycheeHarvest
         public bool Sell()
         {
             if (Boxes <= 0) return false;
-            Boxes--; Money += 50; Changed?.Invoke(); BoxSold?.Invoke(50); return true;
+            Boxes--; Money += 50; LocalSaveSystem.SaveMoney(Money); Changed?.Invoke(); BoxSold?.Invoke(50); return true;
         }
     }
 }

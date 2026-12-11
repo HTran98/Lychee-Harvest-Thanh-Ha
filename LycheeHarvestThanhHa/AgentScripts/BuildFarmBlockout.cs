@@ -176,6 +176,7 @@ public static class BuildFarmBlockout
         cameraData.renderShadows = true;
         player.AddComponent<HarvestInventory>();
         player.AddComponent<PlayerInteractor>();
+        player.AddComponent<BranchCarryController>();
         player.AddComponent<FirstPersonController>();
     }
 
@@ -196,11 +197,11 @@ public static class BuildFarmBlockout
 
         var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         var status = CreateHudText("Status", canvasObject.transform, font, 24, TextAnchor.UpperCenter);
-        status.rectTransform.anchorMin = new Vector2(0f, 1f);
-        status.rectTransform.anchorMax = new Vector2(1f, 1f);
+        status.rectTransform.anchorMin = new Vector2(0.5f, 1f);
+        status.rectTransform.anchorMax = new Vector2(0.5f, 1f);
         status.rectTransform.pivot = new Vector2(0.5f, 1f);
-        status.rectTransform.anchoredPosition = new Vector2(0f, -40f);
-        status.rectTransform.sizeDelta = new Vector2(-60f, 90f);
+        status.rectTransform.anchoredPosition = new Vector2(0f, -70f);
+        status.rectTransform.sizeDelta = new Vector2(1100f, 100f);
         var prompt = CreateHudText("Prompt", canvasObject.transform, font, 28, TextAnchor.MiddleCenter);
         prompt.rectTransform.anchorMin = prompt.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
         prompt.rectTransform.anchoredPosition = new Vector2(0f, -85f);
@@ -229,7 +230,7 @@ public static class BuildFarmBlockout
     {
         var root = new GameObject("GAMEPLAY_HarvestPrototype");
         var branch = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-        branch.name = "INT_HarvestableBranch";
+        branch.name = "INT_HarvestableBranch_01";
         branch.transform.SetParent(root.transform);
         branch.transform.position = new Vector3(8f, 1.67f, 14f);
         branch.transform.localScale = new Vector3(0.10f, 0.75f, 0.10f);
@@ -245,6 +246,22 @@ public static class BuildFarmBlockout
             fruit.transform.localScale = Vector3.one * 1.8f;
             fruit.GetComponent<Renderer>().sharedMaterial = materials["Fruit"];
             UnityEngine.Object.DestroyImmediate(fruit.GetComponent<Collider>());
+        }
+        var extraPositions = new[]
+        {
+            new Vector3(15f, 1.75f, 14f), new Vector3(22f, 1.70f, 14f),
+            new Vector3(8f, 1.67f, 5f), new Vector3(15f, 1.75f, 5f), new Vector3(22f, 1.70f, 5f)
+        };
+        for (int i = 0; i < extraPositions.Length; i++)
+        {
+            var extra = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            extra.name = $"INT_HarvestableBranch_{i + 2:00}";
+            extra.transform.SetParent(root.transform);
+            extra.transform.position = extraPositions[i];
+            extra.transform.localScale = new Vector3(0.10f, 0.75f, 0.10f);
+            extra.transform.rotation = Quaternion.Euler(0f, 0f, 90f);
+            extra.GetComponent<Renderer>().sharedMaterial = materials["Wood"];
+            extra.AddComponent<HarvestableBranch>();
         }
         CreateStation(root.transform, "INT_StripLeaves", new Vector3(-9f, 0.55f, 4f), new Vector3(2.2f, 1.1f, 1.2f), materials["Wood"], WorkStationType.StripLeaves);
         CreateStation(root.transform, "INT_Pack", new Vector3(-10f, 0.55f, 0f), new Vector3(2.2f, 1.1f, 1.2f), materials["Cream"], WorkStationType.Pack);
