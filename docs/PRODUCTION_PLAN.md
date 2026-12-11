@@ -23,7 +23,9 @@ IAP chỉ bán vật phẩm trang trí bằng tiền tệ cao cấp riêng, khô
 - [x] Blockout 55 × 45 m và kiểm tra ở tầm mắt người chơi.
 - [x] Tinh chỉnh/QA blockout v03.
 - [x] Xuất blockout geometry/collision chuẩn Unity và kiểm tra round-trip.
-- [ ] Tạo project Unity và scene kiểm thử.
+- [x] Tạo project Unity 6 URP Android và scene kiểm thử.
+- [x] First-person movement, collider, lighting và visual baseline.
+- [x] Prototype bẻ cành → bỏ lá → đóng gói → bán → restart.
 
 ## Giai đoạn 1 — Khóa blockout và chuyển giao
 
@@ -108,6 +110,7 @@ Cổng xác nhận: ký build, upload Google Play và phát hành.
 ## Thứ tự thực hiện ngay
 
 1. [x] Hoàn thiện Giai đoạn 1 và xuất FBX geometry/collision.
-2. [ ] Kiểm tra môi trường Unity/giấy phép và tạo nền tảng Giai đoạn 2.
-3. Import blockout, tạo scene và bộ điều khiển góc nhìn thứ nhất.
-4. Bắt đầu Giai đoạn 3 bằng tương tác và một cây vải thử nghiệm.
+2. [x] Kiểm tra môi trường Unity/giấy phép và tạo nền tảng Giai đoạn 2.
+3. [x] Import blockout, tạo scene và bộ điều khiển góc nhìn thứ nhất.
+4. [x] Bắt đầu Giai đoạn 3 bằng tương tác và một cây vải thử nghiệm.
+5. [ ] Mở rộng vertical slice: nhiều điểm thu hoạch, cầm/đặt cành và save cục bộ.

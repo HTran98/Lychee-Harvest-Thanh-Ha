@@ -43,6 +43,8 @@ public static class BuildFarmBlockout
         ConfigureCollision(collision);
 
         CreateLightingAndVolume();
+        CreateHarvestPrototype(materials);
+        new GameObject("SYS_HarvestGameLoop").AddComponent<HarvestGameLoop>();
         CreatePlayer();
         CreateCrosshair();
 
@@ -172,6 +174,8 @@ public static class BuildFarmBlockout
         var cameraData = camera.GetUniversalAdditionalCameraData();
         cameraData.renderPostProcessing = true;
         cameraData.renderShadows = true;
+        player.AddComponent<HarvestInventory>();
+        player.AddComponent<PlayerInteractor>();
         player.AddComponent<FirstPersonController>();
     }
 
@@ -189,6 +193,73 @@ public static class BuildFarmBlockout
         rect.sizeDelta = new Vector2(6f, 6f);
         var image = cross.AddComponent<Image>();
         image.color = new Color(Palette.AgedCream.r, Palette.AgedCream.g, Palette.AgedCream.b, 0.9f);
+
+        var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        var status = CreateHudText("Status", canvasObject.transform, font, 24, TextAnchor.UpperCenter);
+        status.rectTransform.anchorMin = new Vector2(0f, 1f);
+        status.rectTransform.anchorMax = new Vector2(1f, 1f);
+        status.rectTransform.pivot = new Vector2(0.5f, 1f);
+        status.rectTransform.anchoredPosition = new Vector2(0f, -40f);
+        status.rectTransform.sizeDelta = new Vector2(-60f, 90f);
+        var prompt = CreateHudText("Prompt", canvasObject.transform, font, 28, TextAnchor.MiddleCenter);
+        prompt.rectTransform.anchorMin = prompt.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+        prompt.rectTransform.anchoredPosition = new Vector2(0f, -85f);
+        prompt.rectTransform.sizeDelta = new Vector2(700f, 60f);
+        canvasObject.AddComponent<HarvestHUD>().Initialize(status, prompt);
+    }
+
+    private static Text CreateHudText(string name, Transform parent, Font font, int size, TextAnchor alignment)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(parent, false);
+        var text = go.AddComponent<Text>();
+        text.font = font;
+        text.fontSize = size;
+        text.fontStyle = FontStyle.Bold;
+        text.alignment = alignment;
+        text.color = Palette.AgedCream;
+        text.horizontalOverflow = HorizontalWrapMode.Wrap;
+        var outline = go.AddComponent<Outline>();
+        outline.effectColor = new Color(0.08f, 0.12f, 0.10f, 0.85f);
+        outline.effectDistance = new Vector2(2f, -2f);
+        return text;
+    }
+
+    private static void CreateHarvestPrototype(Dictionary<string, Material> materials)
+    {
+        var root = new GameObject("GAMEPLAY_HarvestPrototype");
+        var branch = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        branch.name = "INT_HarvestableBranch";
+        branch.transform.SetParent(root.transform);
+        branch.transform.position = new Vector3(8f, 1.67f, 14f);
+        branch.transform.localScale = new Vector3(0.10f, 0.75f, 0.10f);
+        branch.transform.rotation = Quaternion.Euler(0f, 0f, 90f);
+        branch.GetComponent<Renderer>().sharedMaterial = materials["Wood"];
+        branch.AddComponent<HarvestableBranch>();
+        for (int i = 0; i < 3; i++)
+        {
+            var fruit = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            fruit.name = $"Lychee_{i + 1}";
+            fruit.transform.SetParent(branch.transform);
+            fruit.transform.localPosition = new Vector3(0.45f + i * 0.35f, 0.7f + (i % 2) * 0.25f, 0f);
+            fruit.transform.localScale = Vector3.one * 1.8f;
+            fruit.GetComponent<Renderer>().sharedMaterial = materials["Fruit"];
+            UnityEngine.Object.DestroyImmediate(fruit.GetComponent<Collider>());
+        }
+        CreateStation(root.transform, "INT_StripLeaves", new Vector3(-9f, 0.55f, 4f), new Vector3(2.2f, 1.1f, 1.2f), materials["Wood"], WorkStationType.StripLeaves);
+        CreateStation(root.transform, "INT_Pack", new Vector3(-10f, 0.55f, 0f), new Vector3(2.2f, 1.1f, 1.2f), materials["Cream"], WorkStationType.Pack);
+        CreateStation(root.transform, "INT_Sell", new Vector3(-14f, 0.75f, 3f), new Vector3(1.4f, 1.5f, 1.4f), materials["Metal"], WorkStationType.Sell);
+    }
+
+    private static void CreateStation(Transform parent, string name, Vector3 position, Vector3 scale, Material material, WorkStationType type)
+    {
+        var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        go.name = name;
+        go.transform.SetParent(parent);
+        go.transform.position = position;
+        go.transform.localScale = scale;
+        go.GetComponent<Renderer>().sharedMaterial = material;
+        go.AddComponent<HarvestWorkStation>().StationType = type;
     }
 
     private static Material CreateSkybox()
