@@ -15,6 +15,8 @@ public static class BuildFarmBlockout
     private const string ScenePath = "Assets/Game/Scenes/Farm_Blockout.unity";
     private const string GeometryPath = "Assets/Game/Art/Blockout/LycheeFarm_Blockout_v04_Geometry.fbx";
     private const string CollisionPath = "Assets/Game/Art/Blockout/LycheeFarm_Blockout_v04_Collision.fbx";
+    private const string TreeModelPath = "Assets/Art/Models/SM_LycheeTree_Prototype.fbx";
+    private const string TreePrefabPath = "Assets/Game/Prefabs/Environment/PF_LycheeTree_Prototype.prefab";
     private const string MaterialFolder = "Assets/Game/Materials";
 
     public static string Build()
@@ -34,6 +36,7 @@ public static class BuildFarmBlockout
         geometry.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
         PrefabUtility.UnpackPrefabInstance(geometry, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
         ApplyMaterials(geometry, materials);
+        ReplacePlaceholderTrees(geometry, materials);
         MarkStatic(geometry);
 
         var collision = PrefabUtility.InstantiatePrefab(collisionPrefab) as GameObject;
@@ -76,8 +79,10 @@ public static class BuildFarmBlockout
         if (shader == null) throw new InvalidOperationException("URP Lit shader not found.");
         var map = new Dictionary<string, Color>
         {
-            ["Grass"] = Palette.WetGrass, ["Leaf"] = Palette.DeepLeaf, ["Fruit"] = Palette.Lychee,
+            ["Grass"] = Palette.WetGrass, ["Leaf"] = Palette.DeepLeaf, ["LeafMid"] = Palette.MidLeaf,
+            ["LeafYoung"] = Palette.YoungLeaf, ["Fruit"] = Palette.Lychee,
             ["Soil"] = Palette.WarmSoil, ["Roof"] = Palette.Terracotta, ["Wood"] = Palette.Bamboo,
+            ["WoodDark"] = new Color(0.28f, 0.14f, 0.07f),
             ["Metal"] = Palette.MossMetal, ["Cream"] = Palette.AgedCream, ["Concrete"] = new Color(0.55f,0.57f,0.52f),
             ["Water"] = new Color(0.27f,0.58f,0.66f)
         };
@@ -116,6 +121,69 @@ public static class BuildFarmBlockout
             else if (n.Contains("floor") || n.Contains("platform") || n.Contains("porch")) material = m["Concrete"];
             renderer.sharedMaterial = material;
         }
+    }
+
+    private static void ReplacePlaceholderTrees(GameObject geometry, Dictionary<string, Material> materials)
+    {
+        var anchors = geometry.GetComponentsInChildren<Transform>(true)
+            .Where(t => t.name.StartsWith("SM_Tree_", StringComparison.Ordinal) && t.name.EndsWith("_Trunk", StringComparison.Ordinal))
+            .OrderBy(t => t.name, StringComparer.Ordinal)
+            .ToArray();
+        if (anchors.Length == 0)
+            throw new InvalidOperationException("No tree anchors were found in the blockout geometry.");
+
+        foreach (var renderer in geometry.GetComponentsInChildren<Renderer>(true))
+            if (renderer.name.StartsWith("SM_Tree_", StringComparison.Ordinal)) renderer.enabled = false;
+
+        var treePrefab = CreateLycheeTreePrefab(materials);
+        var treeRoot = new GameObject("ENV_LycheeTrees_Prototype");
+        treeRoot.transform.SetParent(geometry.transform, false);
+        for (int i = 0; i < anchors.Length; i++)
+        {
+            var tree = PrefabUtility.InstantiatePrefab(treePrefab, treeRoot.transform) as GameObject;
+            tree.name = $"PF_LycheeTree_{i + 1:00}";
+            tree.transform.position = new Vector3(anchors[i].position.x, 0f, anchors[i].position.z);
+            tree.transform.rotation = Quaternion.Euler(0f, (i * 47f) % 360f, 0f);
+            float scale = 0.92f + (i % 4) * 0.045f;
+            tree.transform.localScale = Vector3.one * scale;
+            MarkStatic(tree);
+        }
+    }
+
+    private static GameObject CreateLycheeTreePrefab(Dictionary<string, Material> materials)
+    {
+        var model = AssetDatabase.LoadAssetAtPath<GameObject>(TreeModelPath);
+        if (model == null)
+            throw new InvalidOperationException($"Lychee tree FBX has not finished importing: {TreeModelPath}");
+
+        string folder = System.IO.Path.GetDirectoryName(TreePrefabPath).Replace('\\', '/');
+        if (!AssetDatabase.IsValidFolder("Assets/Game/Prefabs")) AssetDatabase.CreateFolder("Assets/Game", "Prefabs");
+        if (!AssetDatabase.IsValidFolder(folder)) AssetDatabase.CreateFolder("Assets/Game/Prefabs", "Environment");
+
+        var root = new GameObject("PF_LycheeTree_Prototype");
+        var instance = PrefabUtility.InstantiatePrefab(model, root.transform) as GameObject;
+        instance.name = "SM_LycheeTree_Prototype";
+        PrefabUtility.UnpackPrefabInstance(instance, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+        foreach (var renderer in root.GetComponentsInChildren<Renderer>(true))
+        {
+            string n = renderer.name.ToLowerInvariant();
+            if (n.Contains("canopy"))
+            {
+                int variant = renderer.transform.GetSiblingIndex() % 3;
+                renderer.sharedMaterial = variant == 0 ? materials["Leaf"] : variant == 1 ? materials["LeafMid"] : materials["LeafYoung"];
+            }
+            else if (n.Contains("fruit_")) renderer.sharedMaterial = materials["Fruit"];
+            else if (n.Contains("stem")) renderer.sharedMaterial = materials["Leaf"];
+            else renderer.sharedMaterial = materials["WoodDark"];
+        }
+        var trunkCollider = root.AddComponent<CapsuleCollider>();
+        trunkCollider.center = new Vector3(0f, 1.15f, 0f);
+        trunkCollider.radius = 0.34f;
+        trunkCollider.height = 2.3f;
+        trunkCollider.direction = 1;
+        var prefab = PrefabUtility.SaveAsPrefabAsset(root, TreePrefabPath);
+        UnityEngine.Object.DestroyImmediate(root);
+        return prefab;
     }
 
     private static void ConfigureCollision(GameObject root)
